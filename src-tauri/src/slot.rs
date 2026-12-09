@@ -80,6 +80,20 @@ pub fn remove(slots_dir: &Path, slot_dir: &Path) -> AppResult<()> {
     crate::share::remove_profile_safely(slot_dir)
 }
 
+/// Passed to Claude when it starts in a slot. Claude 18.57950 checks, before anything else, whether
+/// Main's Claude is already running and, when it is, hands a bare launch (no arguments) to it and
+/// exits: that check finds the data folder from the real profile, not from LOCALAPPDATA, so a slot
+/// opened while Main runs only brought Main's window forward and stayed "Opening…". Any argument
+/// skips that check; a switch is not read as a file to open, and a running slot treats a launch
+/// with only switches as "show the window".
+pub const SLOT_SWITCH: &str = "--claude-switcher-slot";
+
+fn launch_command(data_root: &Path, real_alias: &Path) -> std::process::Command {
+    let mut cmd = std::process::Command::new(real_alias);
+    cmd.arg(SLOT_SWITCH).env("LOCALAPPDATA", data_root);
+    cmd
+}
+
 /// Starts Claude with LOCALAPPDATA pointed at the slot. Also brings an already running slot forward.
 pub fn launch(data_root: &Path, real_alias: &Path) -> AppResult<()> {
     if !real_alias.exists() {
@@ -88,9 +102,7 @@ pub fn launch(data_root: &Path, real_alias: &Path) -> AppResult<()> {
             "err.claude_missing",
         ));
     }
-    std::process::Command::new(real_alias)
-        .env("LOCALAPPDATA", data_root)
-        .spawn()?;
+    launch_command(data_root, real_alias).spawn()?;
     Ok(())
 }
 
@@ -149,6 +161,29 @@ mod tests {
     fn write(p: PathBuf, body: &str) {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, body).unwrap();
+    }
+
+    #[test]
+    fn a_slot_launch_points_claude_at_the_slot_and_is_never_bare() {
+        let cmd = launch_command(
+            Path::new(r"C:\s\id-1\Local"),
+            Path::new(r"C:\apps\claude-desktop.exe"),
+        );
+        let args: Vec<_> = cmd.get_args().collect();
+        // A bare launch is handed to Main's running Claude by Claude itself (18.57950 and later).
+        assert_eq!(args, vec![std::ffi::OsStr::new(SLOT_SWITCH)]);
+        assert!(
+            SLOT_SWITCH.starts_with("--"),
+            "a non-switch is opened as a file"
+        );
+        let env: Vec<_> = cmd.get_envs().collect();
+        assert_eq!(
+            env,
+            vec![(
+                std::ffi::OsStr::new("LOCALAPPDATA"),
+                Some(std::ffi::OsStr::new(r"C:\s\id-1\Local"))
+            )]
+        );
     }
 
     #[test]
