@@ -5,6 +5,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A "This Windows user" account stayed on "Opening…" while Main's Claude was open** (Claude
+  Desktop 18.57950 and later). The new Claude hands a launch with no arguments to the Claude that is
+  already running, and it finds that one from the real profile, so the slot's launch only brought
+  Main's window forward. Claude Switcher now starts a slot's Claude with a switch of its own, which
+  skips that hand-off; the slot starts on its own data again.
+
 ## [0.3.1] — 2026-11-20
 
 ### Fixed
